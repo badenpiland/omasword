@@ -55,9 +55,9 @@ func loadChapter(client *api.Client, translation string, book, chapter int) tea.
 	return func() tea.Msg {
 		verses, err := client.GetChapter(translation, book, chapter)
 		if err != nil {
-			return chapterFailedMsg{book: book, chapter: chapter, err: err}
+			return chapterFailedMsg{translation: translation, book: book, chapter: chapter, err: err}
 		}
-		return chapterLoadedMsg{verses: verses}
+		return chapterLoadedMsg{translation: translation, book: book, chapter: chapter, verses: verses}
 	}
 }
 

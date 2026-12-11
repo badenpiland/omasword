@@ -108,3 +108,49 @@ func TestESVRateLimitWaitsItOut(t *testing.T) {
 		t.Fatal("rate limit was not retried")
 	}
 }
+
+func TestStaleChapterRepliesAreDropped(t *testing.T) {
+	m := sizedModel(t)
+	m.selectedTranslation = esv.ID
+	m.currentBook, m.currentChapter, m.currentBookName = 23, 40, "Isaiah"
+	m.esvPageBook, m.esvPageChapter, m.esvPageStart = 23, 40, 1
+
+	// Load Isaiah 40 first.
+	isa40 := []api.Verse{{Book: 23, Chapter: 40, Verse: 1, Text: "Isaiah 40 fixture verse 1."}}
+	next, _ := m.Update(chapterLoadedMsg{
+		translation: esv.ID, book: 23, chapter: 40, esvPageStart: 1, verses: isa40,
+	})
+	m = next.(Model)
+	if len(m.currentVerses) != 1 || m.currentVerses[0].Text != isa40[0].Text {
+		t.Fatalf("Isaiah 40 did not load: %+v", m.currentVerses)
+	}
+
+	// A late reply for Isaiah 1 (or another translation, or another ESV page)
+	// must not overwrite Isaiah 40.
+	stale := []chapterLoadedMsg{
+		{translation: esv.ID, book: 23, chapter: 1, esvPageStart: 1, verses: []api.Verse{{Verse: 1, Text: "Isaiah 1 fixture verse 1."}}},
+		{translation: "BSB", book: 23, chapter: 40, verses: []api.Verse{{Verse: 1, Text: "BSB fixture verse 1."}}},
+		{translation: esv.ID, book: 23, chapter: 40, esvPageStart: 11, verses: []api.Verse{{Verse: 11, Text: "wrong page fixture"}}},
+	}
+	for _, msg := range stale {
+		next, _ = m.Update(msg)
+		m = next.(Model)
+		if len(m.currentVerses) != 1 || m.currentVerses[0].Text != isa40[0].Text {
+			t.Fatalf("stale reply %+v overwrote current chapter: %+v", msg, m.currentVerses)
+		}
+	}
+
+	// A late failure from a chapter or translation we already left must not
+	// surface an error or clear loading on the active chapter.
+	m.loading = true
+	next, cmd := m.Update(chapterFailedMsg{translation: esv.ID, book: 23, chapter: 1, err: errBusy})
+	m = next.(Model)
+	if m.err != nil || !m.loading || cmd != nil {
+		t.Fatalf("stale chapter failure affected current state: err=%v loading=%v cmd=%v", m.err, m.loading, cmd)
+	}
+	next, cmd = m.Update(chapterFailedMsg{translation: "BSB", book: 23, chapter: 40, err: errBusy})
+	m = next.(Model)
+	if m.err != nil || !m.loading || cmd != nil {
+		t.Fatalf("stale translation failure affected current state: err=%v loading=%v cmd=%v", m.err, m.loading, cmd)
+	}
+}

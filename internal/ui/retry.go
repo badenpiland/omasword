@@ -20,10 +20,14 @@ type (
 	retryBooksMsg         struct{}
 	retryTranslationsMsg  struct{}
 	chapterFailedMsg      struct {
+		translation   string
 		book, chapter int
 		err           error
 	}
-	retryChapterMsg struct{ book, chapter int }
+	retryChapterMsg struct {
+		translation   string
+		book, chapter int
+	}
 )
 
 // listRetryDelay backs off retries of a list: 5s, 10s, 20s, then every 30s.
@@ -52,21 +56,23 @@ func (m *Model) handleListLoad(msg tea.Msg) (cmd tea.Cmd, ok bool) {
 	case retryTranslationsMsg:
 		cmd = loadTranslations(m.client)
 	case chapterFailedMsg:
+		// Drop a failure from a chapter or translation you have already left.
+		if !m.matchesCurrentChapter(msg.translation, msg.book, msg.chapter, 0) {
+			break
+		}
 		m.err = msg.err
 		m.loading = false
-		// Keep retrying only while that chapter is still the one you're
-		// on, and only when trying again can help.
-		if msg.book == m.currentBook && msg.chapter == m.currentChapter && retryableChapterErr(msg.err) {
+		if retryableChapterErr(msg.err) {
 			delay := listRetryDelay(m.chapterRetries)
 			var rate *esv.RateError
 			if errors.As(msg.err, &rate) {
 				delay = max(delay, rate.RetryAfter)
 			}
-			cmd = retryAfter(delay, retryChapterMsg{msg.book, msg.chapter})
+			cmd = retryAfter(delay, retryChapterMsg{translation: msg.translation, book: msg.book, chapter: msg.chapter})
 			m.chapterRetries++
 		}
 	case retryChapterMsg:
-		if msg.book == m.currentBook && msg.chapter == m.currentChapter {
+		if m.matchesCurrentChapter(msg.translation, msg.book, msg.chapter, 0) {
 			m.loading = true
 			cmd = m.loadReadingChapter(msg.book, msg.chapter)
 		}

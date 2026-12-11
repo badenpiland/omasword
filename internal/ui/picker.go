@@ -221,7 +221,10 @@ func (m Model) pickerOpen() (Model, tea.Cmd) {
 		m.esvPageStart = 1
 		return m, m.loadReadingChapter(m.currentBook, m.currentChapter)
 	}
-	return m, func() tea.Msg { return chapterLoadedMsg{verses: all} }
+	trans, book, chapter := m.selectedTranslation, m.currentBook, m.currentChapter
+	return m, func() tea.Msg {
+		return chapterLoadedMsg{translation: trans, book: book, chapter: chapter, verses: all}
+	}
 }
 
 // handlePickerKey owns the keyboard while the picker is open, so reader

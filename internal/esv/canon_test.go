@@ -52,13 +52,28 @@ func TestPageStartKeepsShortChaptersWhole(t *testing.T) {
 }
 
 func TestParseReference(t *testing.T) {
-	book, chapter, verse, ok := ParseReference("Song of Solomon 2:4")
-	if !ok || book != 22 || chapter != 2 || verse != 4 {
-		t.Fatalf("song = %d %d:%d ok=%v", book, chapter, verse, ok)
+	cases := []struct {
+		ref                  string
+		book, chapter, verse int
+	}{
+		{"Song of Solomon 2:4", 22, 2, 4},
+		{"1 John 1:9", 62, 1, 9},
+		{"Psalm 23:1", 19, 23, 1},
+		{"Psalms 23:1", 19, 23, 1},
+		{"Jude 3", 65, 1, 3},
+		{"Philemon 6", 57, 1, 6},
+		{"Obadiah 4", 31, 1, 4},
+		{"Obadiah 1:4", 31, 1, 4},
+		{"2 John 6", 63, 1, 6},
+		{"3 John 4", 64, 1, 4},
+		{"John 3", 43, 3, 0},
 	}
-	book, chapter, verse, ok = ParseReference("1 John 1:9")
-	if !ok || book != 62 || chapter != 1 || verse != 9 {
-		t.Fatalf("1 john = %d %d:%d ok=%v", book, chapter, verse, ok)
+	for _, tc := range cases {
+		book, chapter, verse, ok := ParseReference(tc.ref)
+		if !ok || book != tc.book || chapter != tc.chapter || verse != tc.verse {
+			t.Errorf("ParseReference(%q) = %d %d:%d ok=%v, want %d %d:%d",
+				tc.ref, book, chapter, verse, ok, tc.book, tc.chapter, tc.verse)
+		}
 	}
 	if _, _, _, ok := ParseReference("Not A Book 1:1"); ok {
 		t.Fatal("accepted an unknown book")

@@ -23,7 +23,7 @@ func (m Model) loadReadingChapter(book, chapter int) tea.Cmd {
 	client, bolls := m.esvClient, m.client
 	return func() tea.Msg {
 		if client == nil || !client.HasKey() {
-			return chapterFailedMsg{book: book, chapter: chapter, err: esv.ErrNoKey}
+			return chapterFailedMsg{translation: esv.ID, book: book, chapter: chapter, err: esv.ErrNoKey}
 		}
 		page, err := client.Chapter(book, chapter, start)
 		if err != nil {
@@ -33,27 +33,34 @@ func (m Model) loadReadingChapter(book, chapter int) tea.Cmd {
 			// is the user's to fix, so it stays an error.
 			if retryableChapterErr(err) {
 				if saved := client.SavedVerses(book, chapter); len(saved) > 0 {
-					return chapterLoadedMsg{verses: saved, book: book, chapter: chapter, fallbackErr: err}
+					return chapterLoadedMsg{
+						verses: saved, translation: esv.ID,
+						book: book, chapter: chapter, esvPageStart: start,
+						fallbackErr: err,
+					}
 				}
 			}
 			if retryableChapterErr(err) && bolls != nil {
 				if verses, ferr := bolls.GetChapter(translations.Default, book, chapter); ferr == nil && len(verses) > 0 {
 					return chapterLoadedMsg{
-						verses: verses, book: book, chapter: chapter,
+						verses: verses, translation: esv.ID,
+						book: book, chapter: chapter, esvPageStart: start,
 						fallback: translations.Default, fallbackErr: err,
 					}
 				}
 			}
-			return chapterFailedMsg{book: book, chapter: chapter, err: err}
+			return chapterFailedMsg{translation: esv.ID, book: book, chapter: chapter, err: err}
 		}
 		return chapterLoadedMsg{
-			verses:    page.Verses,
-			esvFirst:  page.First,
-			esvLast:   page.Last,
-			esvTotal:  page.Total,
-			esvNotice: page.Notice,
-			book:      book,
-			chapter:   chapter,
+			verses:       page.Verses,
+			esvFirst:     page.First,
+			esvLast:      page.Last,
+			esvTotal:     page.Total,
+			esvNotice:    page.Notice,
+			translation:  esv.ID,
+			book:         book,
+			chapter:      chapter,
+			esvPageStart: start,
 		}
 	}
 }
@@ -323,4 +330,29 @@ func (m Model) withESVAnchor(book, chapter, verse int) Model {
 	}
 	m.esvPageStart = 1
 	return m
+}
+
+// matchesCurrentChapter reports whether an async chapter reply or retry
+// still targets the translation, book, chapter, and ESV page currently
+// open. Zero/empty fields are wildcards so unit tests can omit them.
+func (m Model) matchesCurrentChapter(translation string, book, chapter, pageStart int) bool {
+	if translation != "" && translation != m.selectedTranslation {
+		return false
+	}
+	if book != 0 && book != m.currentBook {
+		return false
+	}
+	if chapter != 0 && chapter != m.currentChapter {
+		return false
+	}
+	if pageStart != 0 && m.selectedTranslation == esv.ID {
+		wantStart := 1
+		if m.esvPageBook == m.currentBook && m.esvPageChapter == m.currentChapter && m.esvPageStart > 1 {
+			wantStart = m.esvPageStart
+		}
+		if pageStart != wantStart {
+			return false
+		}
+	}
+	return true
 }

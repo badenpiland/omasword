@@ -295,6 +295,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case chapterLoadedMsg:
+		// Drop a reply that arrives after the user moved to another
+		// chapter, switched translations, or paged to another ESV slice.
+		if !m.matchesCurrentChapter(msg.translation, msg.book, msg.chapter, msg.esvPageStart) {
+			break
+		}
 		// A successful load means the earlier error no longer applies.
 		m.err = nil
 		m.loading = false
@@ -326,7 +331,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if errors.As(m.fallbackErr, &rate) {
 				delay = max(delay, rate.RetryAfter)
 			}
-			cmds = append(cmds, retryAfter(delay, retryChapterMsg{m.currentBook, m.currentChapter}))
+			cmds = append(cmds, retryAfter(delay, retryChapterMsg{
+				translation: m.selectedTranslation,
+				book:        m.currentBook,
+				chapter:     m.currentChapter,
+			}))
 			m.chapterRetries++
 		} else {
 			m.chapterRetries = 0
