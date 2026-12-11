@@ -474,8 +474,9 @@ func pageFrom(verses []api.Verse, total int) Passage {
 	return p
 }
 
-// ParseReference reads "John 11:35" or "Song of Solomon 2:4" into a book
-// ID, chapter, and verse. Verse may be 0 when the reference has no verse.
+// ParseReference reads "John 11:35", "Psalm 23:1", "Song of Solomon 2:4",
+// or a single-chapter reference such as "Jude 3" into a book ID, chapter,
+// and verse. Verse may be 0 when a multi-chapter reference has no verse.
 func ParseReference(ref string) (book, chapter, verse int, ok bool) {
 	ref = strings.TrimSpace(ref)
 	id, rest, matched := LookupBook(ref)
@@ -492,15 +493,19 @@ func ParseReference(ref string) (book, chapter, verse int, ok bool) {
 	if len(parts) == 0 {
 		return id, 1, 0, true
 	}
-	chapter, err := strconv.Atoi(parts[0])
-	if err != nil || chapter < 1 {
+	first, err := strconv.Atoi(parts[0])
+	if err != nil || first < 1 {
 		return 0, 0, 0, false
 	}
-	if len(parts) >= 2 {
-		verse, err = strconv.Atoi(parts[1])
-		if err != nil || verse < 1 {
-			return 0, 0, 0, false
+	if len(parts) == 1 {
+		if chapterCount(id) == 1 {
+			return id, 1, first, true
 		}
+		return id, first, 0, true
 	}
-	return id, chapter, verse, true
+	verse, err = strconv.Atoi(parts[1])
+	if err != nil || verse < 1 {
+		return 0, 0, 0, false
+	}
+	return id, first, verse, true
 }

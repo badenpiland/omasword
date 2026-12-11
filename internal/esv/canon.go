@@ -168,30 +168,44 @@ func Books() []api.Book {
 	return out
 }
 
+// bookAliases maps Crossway's alternate reference names (e.g. singular
+// "Psalm 23:1" from /v3/passage/search/) to their canon book ID.
+var bookAliases = [...]struct {
+	name string
+	id   int
+}{
+	{"Psalm", 19},
+}
+
 // LookupBook matches the longest canon name at the start of ref, so
 // "1 John" wins over a future shorter prefix. The remainder is returned
 // unchanged aside from a leading space being fine for the caller to parse.
 func LookupBook(ref string) (id int, rest string, ok bool) {
 	best := 0
-	for i, b := range canon {
-		name := b.name
+	try := func(name string, bookID int) {
 		if len(name) < best {
-			continue
+			return
 		}
 		if len(ref) < len(name) || !equalFold(ref[:len(name)], name) {
-			continue
+			return
 		}
 		if len(ref) > len(name) {
 			switch ref[len(name)] {
 			case ' ', '\t', ':':
 			default:
-				continue
+				return
 			}
 		}
 		best = len(name)
-		id = i + 1
+		id = bookID
 		rest = ref[len(name):]
 		ok = true
+	}
+	for i, b := range canon {
+		try(b.name, i+1)
+	}
+	for _, a := range bookAliases {
+		try(a.name, a.id)
 	}
 	return id, rest, ok
 }
