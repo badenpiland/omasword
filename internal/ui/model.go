@@ -183,8 +183,12 @@ type (
 		verses                      []api.Verse
 		esvFirst, esvLast, esvTotal int
 		esvNotice                   string
-		// book and chapter are set for ESV loads, including stand-ins.
+		// translation, book, chapter, and esvPageStart identify which
+		// request this reply belongs to so late arrivals after
+		// navigation or a translation switch are dropped.
+		translation   string
 		book, chapter int
+		esvPageStart  int
 		// fallbackErr is set when the ESV chapter failed and verses are a
 		// stand-in: from the fallback translation, or your saved verses
 		// when fallback is empty.
